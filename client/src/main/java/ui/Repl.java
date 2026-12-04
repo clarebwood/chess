@@ -80,6 +80,7 @@ public class Repl {
                     switch (command) {
                         case "help" -> gameplayHelp();
                         case "move" -> makeMove();
+                        case "highlight" -> highlight();
                         case "redraw" -> redraw();
                         case "leave" -> leave();
                         case "resign" -> resign();
@@ -308,6 +309,7 @@ public class Repl {
         System.out.println("""
                 help        - Show available commands
                 move        - Make a move
+                highlight   - Highlight legal moves
                 redraw      - Redraw the board
                 leave       - Leave the game
                 resign      - Resign from the game
@@ -514,6 +516,32 @@ public class Repl {
             } catch (IllegalArgumentException ignored) {}
             System.out.println("Invalid promotion piece");
         }
+    }
+
+    private void highlight() {
+        if (currentGame == null) {
+            System.out.println("Game has not loaded yet");
+            return;
+        }
+
+        System.out.println("Enter position to highlight: ");
+        ChessPosition position = getPosition(scanner.nextLine());
+
+        if (position == null) {
+            System.out.println("Invalid position");
+            return;
+        }
+
+        ChessPiece piece = currentGame.getBoard().getPiece(position);
+
+        if (piece == null) {
+            System.out.println("No piece at that position");
+            return;
+        }
+
+        Collection<ChessMove> moves = currentGame.validMoves(position);
+
+        BoardDisplay.draw(currentGame, perspective, position, moves);
     }
 
 }

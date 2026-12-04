@@ -1,17 +1,32 @@
 package ui;
 
-import chess.ChessBoard;
-import chess.ChessGame;
-import chess.ChessPiece;
-import chess.ChessPosition;
+import chess.*;
+
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
 public class BoardDisplay {
     private static final String RESET = "\u001B[0m";
     private static final String LIGHT = "\u001B[107m";
     private static final String DARK = "\u001B[100m";
+    private static final String SELECTED = "\u001B[103m";
+    private static final String HIGHLIGHT = "\u001B[102m";
 
     public static void draw(ChessGame game, ChessGame.TeamColor perspective) {
+        draw(game, perspective, null, Set.of());
+    }
+
+    public static void draw(ChessGame game, ChessGame.TeamColor perspective, ChessPosition selectedPosition, Collection<ChessMove> moves) {
         ChessBoard board = game.getBoard();
+
+        Set<ChessPosition> destinations = new HashSet<>();
+
+        if (moves != null) {
+            for (ChessMove move : moves) {
+                destinations.add(move.getEndPosition());
+            }
+        }
         boolean whiteView = perspective == ChessGame.TeamColor.WHITE;
 
         System.out.println();
@@ -37,6 +52,12 @@ public class BoardDisplay {
 
                 boolean lightSquare = (horizontal + actualCol) % 2 != 0;
                 String background = lightSquare ? LIGHT : DARK;
+
+                if (position.equals(selectedPosition)) {
+                    background = SELECTED;
+                } else if (destinations.contains(position)) {
+                    background = HIGHLIGHT;
+                }
 
                 System.out.print(background + " " + symbol + " " + RESET);
             }
