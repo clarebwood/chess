@@ -1,9 +1,13 @@
 package ui;
 
+import chess.ChessGame;
 import client.ServerException;
 import client.ServerFacade;
+import client.WebSocketCommunicator;
 import model.GameData;
 import model.AuthData;
+import websocket.commands.UserGameCommand;
+import websocket.messages.ServerMessage;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,7 +17,8 @@ import java.util.Scanner;
 public class Repl {
     private enum State{
         PRELOGIN,
-        POSTLOGIN
+        POSTLOGIN,
+        GAMEPLAY
     }
 
     private final ServerFacade server;
@@ -25,6 +30,12 @@ public class Repl {
     private String authToken;
     private String username;
     private List<GameData> gameList = new ArrayList<>();
+
+    private WebSocketCommunicator webSocket;
+    private ChessGame currentGame;
+    private ChessGame.TeamColor perspective;
+    private int currentGameID;
+    private boolean observer;
 
     public Repl () {
         this.server = new ServerFacade(8080);
@@ -62,11 +73,28 @@ public class Repl {
                         case "quit" -> running = false;
                         default -> System.out.println("Invalid. Type \"help\" for available commands!");
                     }
+                } else if (state == State.GAMEPLAY) {
+                    switch (command) {
+                        case "help" -> gameplayHelp();
+                        case "redraw" -> redraw();
+                        case "leave" -> leave();
+                        case "resign" -> resign();
+                        case "quit" -> {
+                            leave();
+                        running = false;
+                        }
+                        default -> System.out.println("Invalid. Type \"help\" for available commands!");
+                    }
                 }
             } catch (Exception e) {
                 System.out.println("Something went wrong :(");
             }
         }
+
+        if (webSocket != null) {
+            webSocket.close();
+        }
+
         System.out.println("Goodbye!");
     }
 
@@ -234,7 +262,8 @@ public class Repl {
 
             server.joinGame(authToken, color, game.gameID());
             System.out.println("Game joined");
-            BoardDisplay.draw(color.equals("WHITE"));
+            ChessGame.TeamColor teamColor = ChessGame.TeamColor.valueOf(color);
+            startGame(game.gameID(), teamColor, false);
 
         } catch (NumberFormatException e) {
             System.out.println("Invalid game number");
@@ -262,12 +291,129 @@ public class Repl {
 
             server.observeGame(authToken, game.gameID());
             System.out.println("Game joined as an observer");
-            BoardDisplay.draw(true);
+            startGame(game.gameID(), ChessGame.TeamColor.WHITE, true);
 
         } catch (NumberFormatException e) {
             System.out.println("Invalid game number");
         } catch (Exception e) {
             System.out.println("Unable to observe game");
+        }
+    }
+
+    private void gameplayHelp() {
+        System.out.println("""
+                help        - Show available commands
+                redraw      - Redraw the board
+                leave       - Leave the game
+                resign      - Resign from the game
+                quit        - Exit
+                """);
+    }
+
+    private void redraw() {
+        if (currentGame == null) {
+            System.out.println("No board found");
+            return;
+        }
+
+        BoardDisplay.draw(currentGame, perspective);
+    }
+
+    private void leave() {
+        if (webSocket == null) {
+            resetGameState();
+            state = State.POSTLOGIN;
+            return;
+        }
+
+        UserGameCommand command = new UserGameCommand(UserGameCommand.CommandType.LEAVE, authToken, currentGameID, null);
+
+        try {
+            webSocket.send(command);
+            System.out.println("Game left");
+        } catch (Exception e) {
+            System.out.println("Unable to leave game: " + e.getMessage());
+        } finally {
+            try {
+                webSocket.close();
+            } catch (Exception e) {
+                System.out.println("Unable to close game connection");
+            }
+
+            resetGameState();
+            state = State.POSTLOGIN;
+        }
+    }
+
+    private void resetGameState() {
+        webSocket = null;
+        currentGame = null;
+        perspective = null;
+        currentGameID = 0;
+        observer = false;
+    }
+
+    private void resign() {
+        if (observer) {
+            System.out.println("Observers cannot resign");
+            return;
+        }
+
+        System.out.println("Are you sure you want to resign? (yes/no)");
+        String answer = scanner.nextLine().trim().toLowerCase();
+
+        if (!answer.equals("yes")) {
+            System.out.println("Resign canceled");
+            return;
+        }
+
+        UserGameCommand command = new UserGameCommand(UserGameCommand.CommandType.RESIGN, authToken, currentGameID, null);
+        webSocket.send(command);
+
+        System.out.println("Resign requested");
+    }
+
+    private void handleServerMessage(ServerMessage message) {
+        switch (message.getServerMessageType()) {
+            case LOAD_GAME -> {
+                currentGame = message.getGame();
+                redraw();
+            }
+            case NOTIFICATION ->
+                    System.out.println("\n" + message.getMessage());
+            case ERROR ->
+                    System.out.println("\nServer error: " + message.getErrorMessage());
+        }
+    }
+
+    private void startGame(int gameID, ChessGame.TeamColor teamColor, boolean isObserver) {
+        currentGameID = gameID;
+        perspective = teamColor;
+        observer = isObserver;
+        currentGame = null;
+
+        try {
+            webSocket = new WebSocketCommunicator(8080, this::handleServerMessage);
+
+            webSocket.connect();
+
+            UserGameCommand command = new UserGameCommand(UserGameCommand.CommandType.CONNECT, authToken, currentGameID, null);
+
+            webSocket.send(command);
+
+            state = State.GAMEPLAY;
+
+            System.out.println("Connected to game");
+
+        } catch (Exception e) {
+            System.out.println("Unable to connect to game: " + e.getMessage());
+
+            if (webSocket != null) {
+                webSocket.close();
+                webSocket = null;
+            }
+
+            state = State.POSTLOGIN;
         }
     }
 }
