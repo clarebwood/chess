@@ -1,6 +1,9 @@
 package ui;
 
 import chess.ChessGame;
+import chess.ChessMove;
+import chess.ChessPiece;
+import chess.ChessPosition;
 import client.ServerException;
 import client.ServerFacade;
 import client.WebSocketCommunicator;
@@ -76,12 +79,13 @@ public class Repl {
                 } else if (state == State.GAMEPLAY) {
                     switch (command) {
                         case "help" -> gameplayHelp();
+                        case "move" -> makeMove();
                         case "redraw" -> redraw();
                         case "leave" -> leave();
                         case "resign" -> resign();
                         case "quit" -> {
                             leave();
-                        running = false;
+                            running = false;
                         }
                         default -> System.out.println("Invalid. Type \"help\" for available commands!");
                     }
@@ -303,6 +307,7 @@ public class Repl {
     private void gameplayHelp() {
         System.out.println("""
                 help        - Show available commands
+                move        - Make a move
                 redraw      - Redraw the board
                 leave       - Leave the game
                 resign      - Resign from the game
@@ -356,6 +361,11 @@ public class Repl {
     private void resign() {
         if (observer) {
             System.out.println("Observers cannot resign");
+            return;
+        }
+
+        if (webSocket == null) {
+            System.out.println("Not connected to a game");
             return;
         }
 
@@ -413,7 +423,97 @@ public class Repl {
                 webSocket = null;
             }
 
+            resetGameState();
             state = State.POSTLOGIN;
         }
     }
+
+    private void makeMove() {
+        if (observer) {
+            System.out.println("Observers cannot make moves");
+            return;
+        }
+
+        if (currentGame == null) {
+            System.out.println("Game has not loaded yet");
+            return;
+        }
+
+        if (webSocket == null) {
+            System.out.println("Not connected to a game");
+            return;
+        }
+
+        try {
+            System.out.println("Starting position: ");
+            ChessPosition start = getPosition(scanner.nextLine());
+
+            if (start == null) {
+                System.out.println("Invalid starting position");
+                return;
+            }
+
+            System.out.println("Ending position: ");
+            ChessPosition end = getPosition(scanner.nextLine());
+
+            if ((end == null || start.equals(end))) {
+                System.out.println("Invalid ending position");
+                return;
+            }
+
+            ChessPiece.PieceType promotionPiece = null;
+
+            ChessPiece piece = currentGame.getBoard().getPiece(start);
+
+            if (piece != null
+                && piece.getTeamColor() == perspective && piece.getPieceType() == ChessPiece.PieceType.PAWN
+                && ((piece.getTeamColor() == ChessGame.TeamColor.WHITE && end.getRow() == 8)
+                || (piece.getTeamColor() == ChessGame.TeamColor.BLACK && end.getRow() == 1))) {
+                promotionPiece = getPromotionPiece();
+
+                if (promotionPiece == null) {
+                    return;
+                }
+            }
+
+            ChessMove move = new ChessMove(start, end, promotionPiece);
+
+            UserGameCommand command = new UserGameCommand(UserGameCommand.CommandType.MAKE_MOVE, authToken, currentGameID, move);
+
+            webSocket.send(command);
+        } catch (Exception e) {
+            System.out.println("Unable to make move: " + e.getMessage());
+        }
+    }
+
+    private ChessPosition getPosition(String input) {
+        input = input.trim().toLowerCase();
+
+        if (!input.matches("[a-h][1-8]")) {
+            return null;
+        }
+
+        int col = input.charAt(0) - 'a' + 1;
+        int row = input.charAt(1) - '0';
+
+        return new ChessPosition(row, col);
+    }
+
+    private ChessPiece.PieceType getPromotionPiece() {
+        while (true) {
+            System.out.println("Promote to QUEEN, ROOK, BISHOP, or KNIGHT?: ");
+            String input = scanner.nextLine().trim().toUpperCase();
+
+            try {
+                ChessPiece.PieceType piece = ChessPiece.PieceType.valueOf(input);
+
+                if (piece == ChessPiece.PieceType.ROOK || piece == ChessPiece.PieceType.BISHOP ||
+                        piece == ChessPiece.PieceType.KNIGHT || piece == ChessPiece.PieceType.QUEEN) {
+                    return piece;
+                }
+            } catch (IllegalArgumentException ignored) {}
+            System.out.println("Invalid promotion piece");
+        }
+    }
+
 }
