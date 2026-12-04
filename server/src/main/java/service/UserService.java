@@ -21,7 +21,8 @@ public class UserService {
     public AuthResult register(RegisterRequest request)
             throws DataAccessException {
 
-        if (request == null || request.username().isBlank() || request.password().isBlank() || request.email().isBlank()) {
+        if (request == null || request.username() == null || request.password() == null || request.email() == null
+                || request.username().isBlank() || request.password().isBlank() || request.email().isBlank()) {
             throw new DataAccessException("Invalid user information");
         }
 
