@@ -1,6 +1,7 @@
 package websocket;
 
 import chess.ChessGame;
+import chess.ChessPosition;
 import chess.InvalidMoveException;
 import com.google.gson.Gson;
 import dataaccess.AuthDAO;
@@ -86,14 +87,22 @@ public class WebSocketHandler {
 
         ServerMessage loadMessage = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game.game());
 
-        ctx.send(gson.toJson((loadMessage)));
+        ctx.send(gson.toJson(loadMessage));
 
-        notifyOtherConnections(ctx, command.getGameID(), username + "joined the game");
+        String notification;
+
+        if (role.equals("WHITE") || role.equals("BLACK")) {
+            notification = username + " joined the game as " + role;
+        } else {
+            notification = username + " joined as an observer";
+        }
+
+        notifyOtherConnections(ctx, command.getGameID(), notification);
     }
 
     private void makeMove(WsContext ctx, UserGameCommand command) throws DataAccessException {
         if (command.getGameID() == null || command.getMove() == null) {
-            sendError(ctx, "Invalid move commnad");
+            sendError(ctx, "Invalid move command");
             return;
         }
 
@@ -122,6 +131,11 @@ public class WebSocketHandler {
         GameData game = gameDAO.getGame(command.getGameID());
         if (game == null) {
             sendError(ctx, "Game does not exist");
+            return;
+        }
+
+        if (game.game().isGameOver()) {
+            sendError(ctx, "Game is already over");
             return;
         }
 
@@ -169,16 +183,20 @@ public class WebSocketHandler {
 
         String loadJson = gson.toJson(loadMessage);
 
+        String moveDescription = positionToString(command.getMove().getStartPosition())
+                + " to "
+                + positionToString(command.getMove().getEndPosition());
+
         ServerMessage moveNotification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
-                info.username() + " made a move");
+                info.username() + " moved " + moveDescription);
 
         String moveNotificationJson = gson.toJson(moveNotification);
 
         String specialNotificationJson = null;
 
         if (specialNotification != null) {
-            ServerMessage specialMessage = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
-                    specialNotification);
+            ServerMessage specialMessage = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null, specialNotification);
+
             specialNotificationJson = gson.toJson(specialMessage);
         }
 
@@ -243,7 +261,7 @@ public class WebSocketHandler {
        gameDAO.updateGame(game);
 
        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
-               info.username + " resigned");
+               info.username() + " resigned");
 
        String notificationJson = gson.toJson(notification);
 
@@ -299,7 +317,7 @@ public class WebSocketHandler {
        connections.remove(ctx);
 
        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
-               info.username + " left the game");
+               info.username() + " left the game");
 
        String notificationJson = gson.toJson(notification);
 
@@ -313,9 +331,9 @@ public class WebSocketHandler {
        }
    }
 
-    private void notifyOtherConnections(WsContext newConnection, int gameID, String username) {
-        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
-                username + "joined the game");
+    private void notifyOtherConnections(WsContext newConnection, int gameID, String notificationText) {
+        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null, notificationText);
+
         String json = gson.toJson(notification);
 
         for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
@@ -326,6 +344,13 @@ public class WebSocketHandler {
                 existingConnection.send(json);
             }
         }
+    }
+
+    private String positionToString(ChessPosition position) {
+        char column = (char) ('a' + position.getColumn() - 1);
+        int row = position.getRow();
+
+        return "" + column + row;
     }
 
     private void sendError(WsContext ctx, String errorMessage) {
