@@ -1,5 +1,7 @@
 package websocket;
 
+import chess.ChessGame;
+import chess.InvalidMoveException;
 import com.google.gson.Gson;
 import dataaccess.AuthDAO;
 import dataaccess.DataAccessException;
@@ -40,6 +42,7 @@ public class WebSocketHandler {
 
             switch (command.getCommandType()) {
                 case CONNECT -> connect(ctx, command);
+                case MAKE_MOVE -> makeMove(ctx, command);
             }
         } catch (Exception e) {
             sendError(ctx, e.getMessage());
@@ -47,6 +50,11 @@ public class WebSocketHandler {
     }
 
     private void connect(WsContext ctx, UserGameCommand command) throws DataAccessException {
+        if (command.getGameID() == null) {
+            sendError(ctx, "Invalid gameID");
+            return;
+        }
+
         AuthData auth = authDAO.getAuth(command.getAuthToken());
 
         if (auth == null) {
@@ -78,7 +86,78 @@ public class WebSocketHandler {
 
         ctx.send(gson.toJson((loadMessage)));
 
-        notifyOtherConnections(ctx, command.getGameID(), username);
+        notifyOtherConnections(ctx, command.getGameID(), username + "joined the game");
+    }
+
+    private void makeMove(WsContext ctx, UserGameCommand command) throws DataAccessException {
+        if (command.getGameID() == null || command.getMove() == null) {
+            sendError(ctx, "Invalid move commnad");
+            return;
+        }
+
+        AuthData auth = authDAO.getAuth(command.getAuthToken());
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        ConnectionInfo info = connections.get(ctx);
+        if (info == null || info.gameID() !=command.getGameID()) {
+            sendError(ctx, "Not connected to this game");
+            return;
+        }
+
+        if (!info.username().equals(auth.username())) {
+            sendError(ctx, "Invalid connection");
+            return;
+        }
+
+        if (info.role().equals("OBSERVER")) {
+            sendError(ctx, "Observers cannot make moves");
+            return;
+        }
+
+        GameData game = gameDAO.getGame(command.getGameID());
+        if (game == null) {
+            sendError(ctx, "Game does not exist");
+            return;
+        }
+
+        ChessGame.TeamColor currentTurn = game.game().getTeamTurn();
+        if (info.role().equals("WHITE") && currentTurn != ChessGame.TeamColor.WHITE) {
+            sendError(ctx, "Not your turn");
+            return;
+        }
+        if (info.role().equals("BLACK") && currentTurn != ChessGame.TeamColor.BLACK) {
+            sendError(ctx, "Not your turn");
+            return;
+        }
+
+        try {
+            game.game().makeMove(command.getMove());
+
+            gameDAO.updateGame(game);
+        } catch (InvalidMoveException e) {
+            sendError(ctx, "Invalid move");
+            return;
+        }
+
+        ServerMessage loadMessage = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game.game());
+
+        ctx.send(gson.toJson(loadMessage));
+
+        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
+                info.username() + " made a move");
+
+        for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
+            WsContext otherConnection = entry.getKey();
+            ConnectionInfo otherInfo = entry.getValue();
+
+            if (otherInfo.gameID() == command.getGameID() && !otherConnection.equals(ctx)) {
+                otherConnection.send(gson.toJson(loadMessage));
+                otherConnection.send(gson.toJson(notification));
+            }
+        }
     }
 
     private void notifyOtherConnections(WsContext newConnection, int gameID, String username) {
