@@ -40,7 +40,10 @@ public class Server {
 
         userService = new UserService(userDAO, authDAO);
         gameService = new GameService(gameDAO, authDAO);
-        javalin = Javalin.create(config -> config.staticFiles.add("web"))
+        javalin = Javalin.create(config -> {
+                    config.staticFiles.add("web");
+                    config.jetty.modifyWebSocketServletFactory(factory -> factory.setIdleTimeout(java.time.Duration.ofMinutes(60)));
+                })
                 .delete("/db", this::clearDb)
                 .post("/user", this::register)
                 .post("/session", this::logIn)
