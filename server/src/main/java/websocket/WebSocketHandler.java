@@ -142,20 +142,58 @@ public class WebSocketHandler {
             return;
         }
 
+        ChessGame.TeamColor nextTurn = game.game().getTeamTurn();
+        String specialNotification = null;
+
+        if (game.game().isInCheckmate(nextTurn)) {
+            String losingPlayer = nextTurn == ChessGame.TeamColor.WHITE
+                    ? game.whiteUsername() : game.blackUsername();
+
+            specialNotification = losingPlayer + " is in checkmate";
+            game.game().endGame();
+        } else if (game.game().isInStalemate(nextTurn)) {
+            specialNotification = "The game is in a stalemate";
+            game.game().endGame();
+        } else if (game.game().isInCheck(nextTurn)) {
+            String checkedPlayer = nextTurn == ChessGame.TeamColor.WHITE
+                    ? game.whiteUsername() : game.blackUsername();
+
+            specialNotification = checkedPlayer + " is in check";
+        }
+
+        gameDAO.updateGame(game);
+
         ServerMessage loadMessage = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game.game());
 
-        ctx.send(gson.toJson(loadMessage));
+        String loadJson = gson.toJson(loadMessage);
 
-        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
+        ServerMessage moveNotification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
                 info.username() + " made a move");
+
+        String moveNotificationJson = gson.toJson(moveNotification);
+
+        String specialNotificationJson = null;
+
+        if (specialNotification != null) {
+            ServerMessage specialMessage = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
+                    specialNotification);
+            specialNotificationJson = gson.toJson(specialMessage);
+        }
 
         for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
             WsContext otherConnection = entry.getKey();
             ConnectionInfo otherInfo = entry.getValue();
 
-            if (otherInfo.gameID() == command.getGameID() && !otherConnection.equals(ctx)) {
-                otherConnection.send(gson.toJson(loadMessage));
-                otherConnection.send(gson.toJson(notification));
+            if (otherInfo.gameID() == command.getGameID()) {
+                otherConnection.send(loadJson);
+
+                if (!otherConnection.equals(ctx)) {
+                    otherConnection.send(moveNotificationJson);
+                }
+
+                if (specialNotificationJson != null) {
+                    otherConnection.send(specialNotificationJson);
+                }
             }
         }
     }

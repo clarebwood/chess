@@ -115,6 +115,10 @@ public class ChessGame {
      * @throws InvalidMoveException if move is invalid
      */
     public void makeMove(ChessMove move) throws InvalidMoveException {
+        if (gameOver) {
+            throw new InvalidMoveException("Game is over");
+        }
+
         if (move == null) {
             throw new InvalidMoveException();
         }
@@ -423,6 +427,12 @@ public class ChessGame {
                 && lastPiece.getPieceType() == ChessPiece.PieceType.PAWN
                 && lastPiece.getTeamColor() != piece.getTeamColor())
                 && abs(lastEnd.getRow() - lastStart.getRow()) == 2;
+    }
+
+    private boolean gameOver;
+
+    public void endGame() {
+        gameOver = true;
     }
 
     @Override
