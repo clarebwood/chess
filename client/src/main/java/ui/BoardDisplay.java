@@ -10,9 +10,9 @@ public class BoardDisplay {
     private static final String LIGHT = "\u001B[107m";
     private static final String DARK = "\u001B[100m";
 
-    public static void draw(boolean whiteView) {
-        ChessBoard board = new ChessBoard();
-        board.resetBoard();
+    public static void draw(ChessGame game, ChessGame.TeamColor perspective) {
+        ChessBoard board = game.getBoard();
+        boolean whiteView = perspective == ChessGame.TeamColor.WHITE;
 
         System.out.println();
         printColumnLabels(whiteView);
