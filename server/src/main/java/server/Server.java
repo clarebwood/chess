@@ -9,6 +9,7 @@ import io.javalin.Javalin;
 import io.javalin.http.Context;
 import model.GameData;
 import service.*;
+import websocket.WebSocketHandler;
 
 import java.util.Collection;
 import java.util.Map;
@@ -22,6 +23,7 @@ public class Server {
     private final UserService userService;
     private final GameService gameService;
     private final Gson gson = new Gson();
+    private final WebSocketHandler webSocketHandler;
 
     public Server() {
         try {
@@ -34,6 +36,8 @@ public class Server {
         authDAO = new SQLAuthDAO();
         gameDAO = new SQLGameDAO();
 
+        webSocketHandler = new WebSocketHandler(authDAO, gameDAO);
+
         userService = new UserService(userDAO, authDAO);
         gameService = new GameService(gameDAO, authDAO);
         javalin = Javalin.create(config -> config.staticFiles.add("web"))
@@ -43,7 +47,11 @@ public class Server {
                 .delete("/session", this::logOut)
                 .get("/game", this::getGames)
                 .post("/game", this::createGame)
-                .put("/game", this::joinGame);
+                .put("/game", this::joinGame)
+                .ws("/ws", ws -> {
+                    ws.onMessage(webSocketHandler::onMessage);
+                    ws.onClose(ctx -> webSocketHandler.onClose(ctx));
+                });
 
         javalin.exception(DataAccessException.class, (e, ctx) -> {
             sendError(ctx, e);
