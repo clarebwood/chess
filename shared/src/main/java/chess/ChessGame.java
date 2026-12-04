@@ -431,6 +431,10 @@ public class ChessGame {
 
     private boolean gameOver;
 
+    public boolean isGameOver() {
+        return gameOver;
+    }
+
     public void endGame() {
         gameOver = true;
     }

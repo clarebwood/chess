@@ -43,6 +43,7 @@ public class WebSocketHandler {
             switch (command.getCommandType()) {
                 case CONNECT -> connect(ctx, command);
                 case MAKE_MOVE -> makeMove(ctx, command);
+                case RESIGN -> resign(ctx, command);
             }
         } catch (Exception e) {
             sendError(ctx, e.getMessage());
@@ -197,6 +198,63 @@ public class WebSocketHandler {
             }
         }
     }
+
+   private void resign(WsContext ctx, UserGameCommand command) throws DataAccessException {
+        AuthData auth = authDAO.getAuth(command.getAuthToken());
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return;
+        }
+
+        if (command.getGameID() == null) {
+            sendError(ctx, "Missing game ID");
+            return;
+        }
+
+        ConnectionInfo info = connections.get(ctx);
+        if (info == null || info.gameID() != command.getGameID()) {
+            sendError(ctx, "Not connected to this game");
+            return;
+       }
+
+       if (!info.username().equals(auth.username())) {
+           sendError(ctx, "Invalid connection");
+           return;
+       }
+
+       if (info.role().equals("OBSERVER")) {
+           sendError(ctx, "Observers cannot resign");
+           return;
+       }
+
+       GameData game = gameDAO.getGame(command.getGameID());
+       if (game == null) {
+           sendError(ctx, "Game does not exist");
+           return;
+       }
+
+       if (game.game().isGameOver()) {
+           sendError(ctx, "Game already over");
+           return;
+       }
+
+       game.game().endGame();
+       gameDAO.updateGame(game);
+
+       ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
+               info.username + " resigned");
+
+       String notificationJson = gson.toJson(notification);
+
+       for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
+           WsContext otherConnection = entry.getKey();
+           ConnectionInfo otherInfo = entry.getValue();
+
+           if (otherInfo.gameID() == command.getGameID()) {
+               otherConnection.send(notificationJson);
+           }
+       }
+   }
 
     private void notifyOtherConnections(WsContext newConnection, int gameID, String username) {
         ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
