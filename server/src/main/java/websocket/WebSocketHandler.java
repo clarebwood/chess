@@ -20,7 +20,9 @@ public class WebSocketHandler {
     private final GameDAO gameDAO;
     private final Gson gson = new Gson();
 
-    private final Map<WsContext, Integer> connections = new ConcurrentHashMap<>();
+    private record ConnectionInfo (int gameID, String username, String role) {}
+
+    private final Map<WsContext, ConnectionInfo> connections = new ConcurrentHashMap<>();
 
     public WebSocketHandler(AuthDAO authDAO, GameDAO gameDAO) {
         this.authDAO = authDAO;
@@ -31,7 +33,7 @@ public class WebSocketHandler {
         try {
             UserGameCommand command = gson.fromJson(ctx.message(), UserGameCommand.class);
 
-            if (command == null) {
+            if (command == null || command.getCommandType() == null) {
                 sendError(ctx, "Invalid command");
                 return;
             }
@@ -54,16 +56,44 @@ public class WebSocketHandler {
 
         GameData game = gameDAO.getGame(command.getGameID());
 
-        if (auth == null) {
+        if (game == null) {
             sendError(ctx, "Game does not exist");
             return;
         }
 
-        connections.put(ctx, command.getGameID());
+        String username = auth.username();
+        String role;
 
-        ServerMessage message = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game.game());
+        if (username.equals(game.whiteUsername())) {
+            role = "WHITE";
+        } else if (username.equals(game.blackUsername())) {
+            role = "BLACK";
+        } else {
+            role = "OBSERVER";
+        }
 
-        ctx.send(gson.toJson((message)));
+        connections.put(ctx, new ConnectionInfo(command.getGameID(), username, role));
+
+        ServerMessage loadMessage = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game.game());
+
+        ctx.send(gson.toJson((loadMessage)));
+
+        notifyOtherConnections(ctx, command.getGameID(), username);
+    }
+
+    private void notifyOtherConnections(WsContext newConnection, int gameID, String username) {
+        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
+                username + "joined the game");
+        String json = gson.toJson(notification);
+
+        for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
+            WsContext existingConnection = entry.getKey();
+            ConnectionInfo info = entry.getValue();
+
+            if (info.gameID() == gameID && !existingConnection.equals(newConnection)) {
+                existingConnection.send(json);
+            }
+        }
     }
 
     private void sendError(WsContext ctx, String errorMessage) {

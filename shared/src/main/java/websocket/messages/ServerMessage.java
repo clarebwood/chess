@@ -14,6 +14,7 @@ public class ServerMessage {
     ServerMessageType serverMessageType;
     private ChessGame game;
     private String errorMessage;
+    private String message;
 
     public enum ServerMessageType {
         LOAD_GAME,
@@ -35,6 +36,12 @@ public class ServerMessage {
         this.errorMessage = errorMessage;
     }
 
+    public ServerMessage(ServerMessageType type, String errorMessage, String message) {
+        this.serverMessageType = type;
+        this.errorMessage = errorMessage;
+        this.message = message;
+    }
+
     public ServerMessageType getServerMessageType() {
         return this.serverMessageType;
     }
@@ -45,6 +52,14 @@ public class ServerMessage {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
+    public void setMessage(String message) {
+        this.message = message;
     }
 
     @Override
