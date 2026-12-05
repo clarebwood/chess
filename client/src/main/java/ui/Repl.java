@@ -57,40 +57,7 @@ public class Repl {
             }
 
             try {
-                if (state == State.PRELOGIN) {
-                    switch (command) {
-                        case "help" -> preloginHelp();
-                        case "login" -> login();
-                        case "register" -> register();
-                        case "quit" -> running = false;
-                        default -> System.out.println("Invalid. Type \"help\" for available commands!");
-                    }
-                } else if (state == State.POSTLOGIN) {
-                    switch (command) {
-                        case "help" -> postloginHelp();
-                        case "logout" -> logout();
-                        case "create" -> create();
-                        case "list" -> list();
-                        case "play" -> play();
-                        case "observe" -> observe();
-                        case "quit" -> running = false;
-                        default -> System.out.println("Invalid. Type \"help\" for available commands!");
-                    }
-                } else if (state == State.GAMEPLAY) {
-                    switch (command) {
-                        case "help" -> gameplayHelp();
-                        case "move" -> makeMove();
-                        case "highlight" -> highlight();
-                        case "redraw" -> redraw();
-                        case "leave" -> leave();
-                        case "resign" -> resign();
-                        case "quit" -> {
-                            leave();
-                            running = false;
-                        }
-                        default -> System.out.println("Invalid. Type \"help\" for available commands!");
-                    }
-                }
+                processCommand(command);
             } catch (Exception e) {
                 System.out.println("Something went wrong :(");
             }
@@ -101,6 +68,57 @@ public class Repl {
         }
 
         System.out.println("Goodbye!");
+    }
+
+    private void processCommand(String command) {
+        switch (state) {
+            case PRELOGIN -> processPreloginCommand(command);
+            case POSTLOGIN -> processPostloginCommand(command);
+            case GAMEPLAY -> processGameplayCommand(command);
+        }
+    }
+
+    private void processPreloginCommand(String command) {
+        switch (command) {
+            case "help" -> preloginHelp();
+            case "login" -> login();
+            case "register" -> register();
+            case "quit" -> running = false;
+            default -> invalidCommand();
+        }
+    }
+
+    private void processPostloginCommand(String command) {
+        switch (command) {
+            case "help" -> postloginHelp();
+            case "logout" -> logout();
+            case "create" -> create();
+            case "list" -> list();
+            case "play" -> play();
+            case "observe" -> observe();
+            case "quit" -> running = false;
+            default -> invalidCommand();
+        }
+    }
+
+    private void processGameplayCommand(String command) {
+        switch (command) {
+            case "help" -> gameplayHelp();
+            case "move" -> makeMove();
+            case "highlight" -> highlight();
+            case "redraw" -> redraw();
+            case "leave" -> leave();
+            case "resign" -> resign();
+            case "quit" -> {
+                leave();
+                running = false;
+            }
+            default -> invalidCommand();
+        }
+    }
+
+    private void invalidCommand() {
+        System.out.println("Invalid. Type \"help\" for available commands!");
     }
 
     private void preloginHelp() {
@@ -448,7 +466,7 @@ public class Repl {
 
         try {
             System.out.println("Starting position: ");
-            ChessPosition start = getPosition(scanner.nextLine());
+            ChessPosition start = ChessInput.getPosition(scanner.nextLine());
 
             if (start == null) {
                 System.out.println("Invalid starting position");
@@ -456,7 +474,7 @@ public class Repl {
             }
 
             System.out.println("Ending position: ");
-            ChessPosition end = getPosition(scanner.nextLine());
+            ChessPosition end = ChessInput.getPosition(scanner.nextLine());
 
             if ((end == null || start.equals(end))) {
                 System.out.println("Invalid ending position");
@@ -471,7 +489,7 @@ public class Repl {
                 && piece.getTeamColor() == perspective && piece.getPieceType() == ChessPiece.PieceType.PAWN
                 && ((piece.getTeamColor() == ChessGame.TeamColor.WHITE && end.getRow() == 8)
                 || (piece.getTeamColor() == ChessGame.TeamColor.BLACK && end.getRow() == 1))) {
-                promotionPiece = getPromotionPiece();
+                promotionPiece = ChessInput.getPromotionPiece(scanner);
 
                 if (promotionPiece == null) {
                     return;
@@ -488,36 +506,6 @@ public class Repl {
         }
     }
 
-    private ChessPosition getPosition(String input) {
-        input = input.trim().toLowerCase();
-
-        if (!input.matches("[a-h][1-8]")) {
-            return null;
-        }
-
-        int col = input.charAt(0) - 'a' + 1;
-        int row = input.charAt(1) - '0';
-
-        return new ChessPosition(row, col);
-    }
-
-    private ChessPiece.PieceType getPromotionPiece() {
-        while (true) {
-            System.out.println("Promote to QUEEN, ROOK, BISHOP, or KNIGHT?: ");
-            String input = scanner.nextLine().trim().toUpperCase();
-
-            try {
-                ChessPiece.PieceType piece = ChessPiece.PieceType.valueOf(input);
-
-                if (piece == ChessPiece.PieceType.ROOK || piece == ChessPiece.PieceType.BISHOP ||
-                        piece == ChessPiece.PieceType.KNIGHT || piece == ChessPiece.PieceType.QUEEN) {
-                    return piece;
-                }
-            } catch (IllegalArgumentException ignored) {}
-            System.out.println("Invalid promotion piece");
-        }
-    }
-
     private void highlight() {
         if (currentGame == null) {
             System.out.println("Game has not loaded yet");
@@ -525,7 +513,7 @@ public class Repl {
         }
 
         System.out.println("Enter position to highlight: ");
-        ChessPosition position = getPosition(scanner.nextLine());
+        ChessPosition position = ChessInput.getPosition(scanner.nextLine());
 
         if (position == null) {
             System.out.println("Invalid position");
