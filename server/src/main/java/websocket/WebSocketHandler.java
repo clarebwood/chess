@@ -158,24 +158,7 @@ public class WebSocketHandler {
             return;
         }
 
-        ChessGame.TeamColor nextTurn = game.game().getTeamTurn();
-        String specialNotification = null;
-
-        if (game.game().isInCheckmate(nextTurn)) {
-            String losingPlayer = nextTurn == ChessGame.TeamColor.WHITE
-                    ? game.whiteUsername() : game.blackUsername();
-
-            specialNotification = losingPlayer + " is in checkmate";
-            game.game().endGame();
-        } else if (game.game().isInStalemate(nextTurn)) {
-            specialNotification = "The game is in a stalemate";
-            game.game().endGame();
-        } else if (game.game().isInCheck(nextTurn)) {
-            String checkedPlayer = nextTurn == ChessGame.TeamColor.WHITE
-                    ? game.whiteUsername() : game.blackUsername();
-
-            specialNotification = checkedPlayer + " is in check";
-        }
+        String specialNotification = getSpecialNotification(game);
 
         gameDAO.updateGame(game);
 
@@ -200,22 +183,36 @@ public class WebSocketHandler {
             specialNotificationJson = gson.toJson(specialMessage);
         }
 
-        for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
-            WsContext otherConnection = entry.getKey();
-            ConnectionInfo otherInfo = entry.getValue();
+        broadcastToGame(command.getGameID(), loadJson);
+        broadcastToOthers(command.getGameID(), moveNotificationJson, ctx);
 
-            if (otherInfo.gameID() == command.getGameID()) {
-                otherConnection.send(loadJson);
-
-                if (!otherConnection.equals(ctx)) {
-                    otherConnection.send(moveNotificationJson);
-                }
-
-                if (specialNotificationJson != null) {
-                    otherConnection.send(specialNotificationJson);
-                }
-            }
+        if (specialNotificationJson != null) {
+            broadcastToGame(command.getGameID(), specialNotificationJson);
         }
+    }
+
+    private String getSpecialNotification(GameData game) {
+        ChessGame.TeamColor nextTurn = game.game().getTeamTurn();
+
+        if (game.game().isInCheckmate(nextTurn)) {
+            String losingPlayer = nextTurn == ChessGame.TeamColor.WHITE
+                    ? game.whiteUsername() : game.blackUsername();
+
+            game.game().endGame();
+            return losingPlayer + " is in checkmate";
+
+        } else if (game.game().isInStalemate(nextTurn)) {
+            game.game().endGame();
+            return "The game is in a stalemate";
+
+        } else if (game.game().isInCheck(nextTurn)) {
+            String checkedPlayer = nextTurn == ChessGame.TeamColor.WHITE
+                    ? game.whiteUsername() : game.blackUsername();
+
+            return checkedPlayer + " is in check";
+        }
+
+        return null;
     }
 
    private void resign(WsContext ctx, UserGameCommand command) throws DataAccessException {
@@ -260,19 +257,11 @@ public class WebSocketHandler {
        game.game().endGame();
        gameDAO.updateGame(game);
 
-       ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null,
-               info.username() + " resigned");
+       ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null, info.username() + " resigned");
 
        String notificationJson = gson.toJson(notification);
 
-       for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
-           WsContext otherConnection = entry.getKey();
-           ConnectionInfo otherInfo = entry.getValue();
-
-           if (otherInfo.gameID() == command.getGameID()) {
-               otherConnection.send(notificationJson);
-           }
-       }
+       broadcastToGame(command.getGameID(), notificationJson);
    }
 
    private void leave(WsContext ctx, UserGameCommand command) throws DataAccessException {
@@ -321,14 +310,7 @@ public class WebSocketHandler {
 
        String notificationJson = gson.toJson(notification);
 
-       for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
-           WsContext otherConnection = entry.getKey();
-           ConnectionInfo otherInfo = entry.getValue();
-
-           if (otherInfo.gameID() == command.getGameID()) {
-               otherConnection.send(notificationJson);
-           }
-       }
+       broadcastToGame(command.getGameID(), notificationJson);
    }
 
     private void notifyOtherConnections(WsContext newConnection, int gameID, String notificationText) {
@@ -360,6 +342,28 @@ public class WebSocketHandler {
 
     public void onClose(WsContext ctx) {
         connections.remove(ctx);
+    }
+
+    private void broadcastToGame(int gameID, String message) {
+        for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
+            WsContext connection = entry.getKey();
+            ConnectionInfo info = entry.getValue();
+
+            if (info.gameID() == gameID) {
+                connection.send(message);
+            }
+        }
+    }
+
+    private void broadcastToOthers(int gameID, String message, WsContext excludedConnection) {
+        for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
+            WsContext connection = entry.getKey();
+            ConnectionInfo info = entry.getValue();
+
+            if (info.gameID() == gameID && !connection.equals(excludedConnection)) {
+                connection.send(message);
+            }
+        }
     }
 
 }
