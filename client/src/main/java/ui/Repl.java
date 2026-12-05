@@ -80,7 +80,7 @@ public class Repl {
 
     private void processPreloginCommand(String command) {
         switch (command) {
-            case "help" -> preloginHelp();
+            case "help" -> HelpMenu.preloginHelp();
             case "login" -> login();
             case "register" -> register();
             case "quit" -> running = false;
@@ -90,7 +90,7 @@ public class Repl {
 
     private void processPostloginCommand(String command) {
         switch (command) {
-            case "help" -> postloginHelp();
+            case "help" -> HelpMenu.postloginHelp();
             case "logout" -> logout();
             case "create" -> create();
             case "list" -> list();
@@ -103,7 +103,7 @@ public class Repl {
 
     private void processGameplayCommand(String command) {
         switch (command) {
-            case "help" -> gameplayHelp();
+            case "help" -> HelpMenu.gameplayHelp();
             case "move" -> makeMove();
             case "highlight" -> highlight();
             case "redraw" -> redraw();
@@ -119,15 +119,6 @@ public class Repl {
 
     private void invalidCommand() {
         System.out.println("Invalid. Type \"help\" for available commands!");
-    }
-
-    private void preloginHelp() {
-        System.out.println("""
-                help        - Show available commands
-                login       - Log in to existing account
-                register    - Create new account
-                quit        - Exit
-                """);
     }
 
     private void login() {
@@ -173,18 +164,6 @@ public class Repl {
                 System.out.println("Registration failed");
             }
         }
-    }
-
-    private void postloginHelp() {
-        System.out.println("""
-                help        - Show available commands
-                logout      - Log out
-                create      - Create new game
-                list        - List existing games
-                play        - Join a game
-                observe     - Observe a game
-                quit        - Exit
-                """);
     }
 
     private void logout() {
@@ -321,18 +300,6 @@ public class Repl {
         } catch (Exception e) {
             System.out.println("Unable to observe game");
         }
-    }
-
-    private void gameplayHelp() {
-        System.out.println("""
-                help        - Show available commands
-                move        - Make a move
-                highlight   - Highlight legal moves
-                redraw      - Redraw the board
-                leave       - Leave the game
-                resign      - Resign from the game
-                quit        - Exit
-                """);
     }
 
     private void redraw() {

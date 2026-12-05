@@ -25,6 +25,8 @@ public class WebSocketHandler {
 
     private record ConnectionInfo (int gameID, String username, String role) {}
 
+    private record ValidatedConnection(ConnectionInfo info, GameData game) {}
+
     private final Map<WsContext, ConnectionInfo> connections = new ConcurrentHashMap<>();
 
     public WebSocketHandler(AuthDAO authDAO, GameDAO gameDAO) {
@@ -215,44 +217,24 @@ public class WebSocketHandler {
         return null;
     }
 
-   private void resign(WsContext ctx, UserGameCommand command) throws DataAccessException {
-        AuthData auth = authDAO.getAuth(command.getAuthToken());
-        if (auth == null) {
-            sendError(ctx, "Invalid auth token");
+    private void resign(WsContext ctx, UserGameCommand command) throws DataAccessException {
+        ValidatedConnection validated = validateGameConnection(ctx, command);
+        if (validated == null) {
             return;
         }
 
-        if (command.getGameID() == null) {
-            sendError(ctx, "Missing game ID");
+        ConnectionInfo info = validated.info();
+        GameData game = validated.game();
+
+        if (info.role().equals("OBSERVER")) {
+            sendError(ctx, "Observers cannot resign");
             return;
         }
 
-        ConnectionInfo info = connections.get(ctx);
-        if (info == null || info.gameID() != command.getGameID()) {
-            sendError(ctx, "Not connected to this game");
+        if (game.game().isGameOver()) {
+            sendError(ctx, "Game already over");
             return;
-       }
-
-       if (!info.username().equals(auth.username())) {
-           sendError(ctx, "Invalid connection");
-           return;
-       }
-
-       if (info.role().equals("OBSERVER")) {
-           sendError(ctx, "Observers cannot resign");
-           return;
-       }
-
-       GameData game = gameDAO.getGame(command.getGameID());
-       if (game == null) {
-           sendError(ctx, "Game does not exist");
-           return;
-       }
-
-       if (game.game().isGameOver()) {
-           sendError(ctx, "Game already over");
-           return;
-       }
+        }
 
        game.game().endGame();
        gameDAO.updateGame(game);
@@ -265,33 +247,13 @@ public class WebSocketHandler {
    }
 
    private void leave(WsContext ctx, UserGameCommand command) throws DataAccessException {
-       AuthData auth = authDAO.getAuth(command.getAuthToken());
-       if (auth == null) {
-           sendError(ctx, "Invalid auth token");
+       ValidatedConnection validated = validateGameConnection(ctx, command);
+       if (validated == null) {
            return;
        }
 
-       if (command.getGameID() == null) {
-           sendError(ctx, "Missing game ID");
-           return;
-       }
-
-       ConnectionInfo info = connections.get(ctx);
-       if (info == null || info.gameID() != command.getGameID()) {
-           sendError(ctx, "Not connected to this game");
-           return;
-       }
-
-       if (!info.username().equals(auth.username())) {
-           sendError(ctx, "Invalid connection");
-           return;
-       }
-
-       GameData game = gameDAO.getGame(command.getGameID());
-       if (game == null) {
-           sendError(ctx, "Game does not exist");
-           return;
-       }
+       ConnectionInfo info = validated.info();
+       GameData game = validated.game();
 
        GameData updatedGame = game;
 
@@ -316,16 +278,7 @@ public class WebSocketHandler {
     private void notifyOtherConnections(WsContext newConnection, int gameID, String notificationText) {
         ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, null, notificationText);
 
-        String json = gson.toJson(notification);
-
-        for (Map.Entry<WsContext, ConnectionInfo> entry : connections.entrySet()) {
-            WsContext existingConnection = entry.getKey();
-            ConnectionInfo info = entry.getValue();
-
-            if (info.gameID() == gameID && !existingConnection.equals(newConnection)) {
-                existingConnection.send(json);
-            }
-        }
+        broadcastToOthers(gameID, gson.toJson(notification), newConnection);
     }
 
     private String positionToString(ChessPosition position) {
@@ -364,6 +317,40 @@ public class WebSocketHandler {
                 connection.send(message);
             }
         }
+    }
+
+    private ValidatedConnection validateGameConnection(
+            WsContext ctx, UserGameCommand command
+    ) throws DataAccessException {
+        AuthData auth = authDAO.getAuth(command.getAuthToken());
+        if (auth == null) {
+            sendError(ctx, "Invalid auth token");
+            return null;
+        }
+
+        if (command.getGameID() == null) {
+            sendError(ctx, "Missing game ID");
+            return null;
+        }
+
+        ConnectionInfo info = connections.get(ctx);
+        if (info == null || info.gameID() != command.getGameID()) {
+            sendError(ctx, "Not connected to this game");
+            return null;
+        }
+
+        if (!info.username().equals(auth.username())) {
+            sendError(ctx, "Invalid connection");
+            return null;
+        }
+
+        GameData game = gameDAO.getGame(command.getGameID());
+        if (game == null) {
+            sendError(ctx, "Game does not exist");
+            return null;
+        }
+
+        return new ValidatedConnection(info, game);
     }
 
 }

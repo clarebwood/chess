@@ -28,7 +28,8 @@ public class ChessInput {
             try {
                 ChessPiece.PieceType piece = ChessPiece.PieceType.valueOf(input);
 
-                if (piece == ChessPiece.PieceType.ROOK || piece == ChessPiece.PieceType.BISHOP || piece == ChessPiece.PieceType.KNIGHT || piece == ChessPiece.PieceType.QUEEN) {
+                if (piece == ChessPiece.PieceType.ROOK || piece == ChessPiece.PieceType.BISHOP ||
+                        piece == ChessPiece.PieceType.KNIGHT || piece == ChessPiece.PieceType.QUEEN) {
                     return piece;
                 }
             } catch (IllegalArgumentException ignored) {}
