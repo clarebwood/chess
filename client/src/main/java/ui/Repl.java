@@ -379,7 +379,7 @@ public class Repl {
             case NOTIFICATION ->
                     System.out.println("\n" + message.getMessage());
             case ERROR ->
-                    System.out.println("\nServer error: " + message.getErrorMessage());
+                    System.out.println("\n" + message.getErrorMessage());
         }
     }
 

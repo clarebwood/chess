@@ -156,7 +156,7 @@ public class WebSocketHandler {
 
             gameDAO.updateGame(game);
         } catch (InvalidMoveException e) {
-            sendError(ctx, "Invalid move");
+            sendError(ctx, e.getMessage());
             return;
         }
 

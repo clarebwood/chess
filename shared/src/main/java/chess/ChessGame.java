@@ -127,11 +127,28 @@ public class ChessGame {
         ChessPosition endPos = move.getEndPosition();
 
         ChessPiece piece = board.getPiece(startPos);
+
+        if (piece == null) {
+            throw new InvalidMoveException("No piece exists at the starting position");
+        }
+
+        if (piece.getTeamColor() != teamTurn) {
+            throw new InvalidMoveException("Not your piece");
+        }
+
+        ChessPiece destinationPiece = board.getPiece(endPos);
+
+        if (destinationPiece != null && destinationPiece.getTeamColor() == teamTurn) {
+            throw new InvalidMoveException("The destination contains your own piece");
+        }
+
         Collection<ChessMove> okayMoves = validMoves(startPos);
 
-        if (piece == null || piece.getTeamColor() != teamTurn
-                || !okayMoves.contains(move)) {
-            throw new InvalidMoveException();
+        if (!okayMoves.contains(move)) {
+            if (isInCheck(teamTurn)) {throw new InvalidMoveException("Your king is in check");
+            }
+
+            throw new InvalidMoveException("The piece cannot legally move to that position");
         }
 
         boolean enPassant = isEnPassant(move);
